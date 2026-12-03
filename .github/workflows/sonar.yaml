@@ -15,6 +15,9 @@ concurrency:
 jobs:
   sonarcloud:
     name: "Sonar Cloud"  
+    # Disabled: SONAR_TOKEN is rejected by SonarCloud ("Authentication with the server has failed").
+    # Re-enable (remove this "if") once the SONAR_TOKEN secret has been renewed.
+    if: false
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
