@@ -1,7 +1,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable</WarningsAsErrors>
@@ -11,8 +11,10 @@
     <Deterministic>true</Deterministic>
     <DebugType>embedded</DebugType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <DotNetVersion>10</DotNetVersion>
-    <MinVerTagPrefix>v$(DotNetVersion).</MinVerTagPrefix>
+    <DotNetVersion>11</DotNetVersion>
+    <!-- Release tags are v{DotNetVersion}.{minor}.{patch}, e.g. v11.0.1 -> package 11.0.1 -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>$(DotNetVersion).0</MinVerMinimumMajorMinor>
     <MinVerSkip Condition="'$(Configuration)' != 'Release'">true</MinVerSkip>
   </PropertyGroup>
   

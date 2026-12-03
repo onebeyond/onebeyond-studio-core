@@ -20,7 +20,6 @@
     <PackageReference Include="Nito.AsyncEx.Coordination" />
     <PackageReference Include="Scrutor" />
     <PackageReference Include="Z.EntityFramework.Plus.EFCore" />
-    <PackageReference Include="Thinktecture.EntityFrameworkCore.Relational" />
     <PackageReference Include="DelegateDecompiler.EntityFrameworkCore5" />
   </ItemGroup>
 
