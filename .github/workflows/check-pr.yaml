@@ -15,14 +15,17 @@ concurrency:
 jobs:
   sonarcloud:
     name: "Sonar Cloud"  
+    # Disabled: SONAR_TOKEN is rejected by SonarCloud ("Authentication with the server has failed").
+    # Re-enable (remove this "if") once the SONAR_TOKEN secret has been renewed.
+    if: false
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         # Disabling shallow clone is recommended for improving relevancy of reporting
         fetch-depth: 0
     - name: SonarScanner with pull request decoration support
-      uses: highbyte/sonarscan-dotnet@v2.5.0
+      uses: highbyte/sonarscan-dotnet@v2.6.0
       with:
         sonarProjectKey: onebeyond-studio-core
         sonarProjectName: onebeyond-studio-core        
@@ -37,14 +40,14 @@ jobs:
     runs-on: "ubuntu-latest"
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: "Setup .NET CLI"
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "10.x"
+          dotnet-version: "11.x"
 
       - name: "Restore Solution NuGets"
         run: dotnet restore
@@ -63,7 +66,7 @@ jobs:
           --logger "trx;logfileprefix=tr"
 
       - name: "Publish Solution Test Results"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: success() || failure()
         with:
           name: "test-results"

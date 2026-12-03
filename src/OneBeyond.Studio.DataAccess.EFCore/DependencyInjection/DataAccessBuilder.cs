@@ -16,7 +16,6 @@ using OneBeyond.Studio.DataAccess.EFCore.Options;
 using OneBeyond.Studio.DataAccess.EFCore.Projections;
 using OneBeyond.Studio.DataAccess.EFCore.RelationalTypeMappings;
 using OneBeyond.Studio.DataAccess.EFCore.UnitsOfWork;
-using Thinktecture;
 using Z.EntityFramework.Extensions;
 
 namespace OneBeyond.Studio.DataAccess.EFCore.DependencyInjection;
@@ -95,7 +94,7 @@ internal sealed class DataAccessBuilder<TDbContext> : DataAccessBuilder
                 dbContextOptionsBuilder.EnableDetailedErrors(options.EnableDetailedErrors);
                 dbContextOptionsBuilder.EnableSensitiveDataLogging(options.EnableSensitiveDataLogging);
                 configureDbContext(serviceProvider, dbContextOptionsBuilder);
-                dbContextOptionsBuilder.AddRelationalTypeMappingSourcePlugin<SmartEnumTypeMappingSourcePlugin>();
+                dbContextOptionsBuilder.AddSmartEnumTypeMapping();
                 var dbContextOptions = dbContextOptionsBuilder.Options;
                 var dbContext = createDbContext(serviceProvider, dbContextOptions, AreDomainEventsEnabled);
                 if (AreDomainEventsEnabled)

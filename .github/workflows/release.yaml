@@ -3,10 +3,11 @@ name: "Release NuGets"
 on:
   release:
     types: [published]
-  # push:
-  #   tags:
-  #     - "v*.*.*.*"
   workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets the job get a GitHub OIDC token for NuGet trusted publishing
 
 jobs:
   publish_nugets:
@@ -14,14 +15,14 @@ jobs:
     runs-on: "ubuntu-latest"
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: "Setup .NET CLI"
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "10.x"
+          dotnet-version: "11.x"
 
       - name: "Restore Solution NuGets"
         run: dotnet restore
@@ -38,10 +39,19 @@ jobs:
           --output "nupkgs"
 
       - name: "Upload NuGets to Artifacts"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: "nupkgs"
           path: "nupkgs"
 
+      - name: "Log in to nuget.org (OIDC)"
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: "andrii.kaplanovskyi"   # nuget.org profile name, not email
+
       - name: "Upload NuGets to nuget.org"
-        run: dotnet nuget push "nupkgs/**/*.nupkg" --api-key ${{secrets.nuget_api_key}} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push "nupkgs/**/*.nupkg"
+          --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
