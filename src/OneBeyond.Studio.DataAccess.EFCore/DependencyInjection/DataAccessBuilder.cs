@@ -86,7 +86,7 @@ internal sealed class DataAccessBuilder<TDbContext> : DataAccessBuilder
             {
                 var options = serviceProvider.GetRequiredService<DataAccessOptions>();
                 var dbContextOptionsBuilder = new DbContextOptionsBuilder<TDbContext>();
-                dbContextOptionsBuilder.UseApplicationServiceProvider(serviceProvider); // Logging won't be configured for EF if it is not used. Maybe, it deprecates the registrations commented above as well.
+                dbContextOptionsBuilder.UseApplicationServiceProvider(serviceProvider); // Without this, EF does not use the application's logging.
                 dbContextOptionsBuilder.EnableDetailedErrors(options.EnableDetailedErrors);
                 dbContextOptionsBuilder.EnableSensitiveDataLogging(options.EnableSensitiveDataLogging);
                 AddEventInterceptors(serviceProvider, dbContextOptionsBuilder);
