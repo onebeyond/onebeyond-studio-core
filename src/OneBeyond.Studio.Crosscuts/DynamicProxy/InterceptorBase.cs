@@ -13,6 +13,7 @@ namespace OneBeyond.Studio.Crosscuts.DynamicProxy;
 /// <summary>
 /// Implements base algorithm for intercepting method calls.
 /// </summary>
+[Obsolete("Studio Core no longer uses Castle proxies. This type and the Castle.Core dependency will be removed in the next major version.")]
 public abstract class InterceptorBase : IInterceptor
 {
     private static readonly Type TaskType = typeof(Task);
