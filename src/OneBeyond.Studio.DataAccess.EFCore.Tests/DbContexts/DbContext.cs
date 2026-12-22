@@ -12,15 +12,6 @@ internal class DbContext : Microsoft.EntityFrameworkCore.DbContext
         AreDomainEventsEnabled = areDomainEventsEnabled;
     }
 
-    /// <summary>
-    /// This ctor is intended for building a dynamic proxy around already existing
-    /// and properly initialized <see cref="DbContext"/>. The proxy is used for injecting
-    /// domain events related functionality.
-    /// </summary>
-    protected DbContext()
-    {
-    }
-
     public bool AreDomainEventsEnabled { get; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

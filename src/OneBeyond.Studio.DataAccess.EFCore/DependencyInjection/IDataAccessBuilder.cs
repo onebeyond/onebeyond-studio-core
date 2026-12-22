@@ -20,19 +20,34 @@ public interface IDataAccessBuilder
     /// <summary>
     /// Enables domain events.
     /// </summary>
-    /// <returns></returns>
+    /// <remarks>
+    /// <para>
+    /// A <c>SaveChanges</c> override must call <c>base.SaveChanges</c> even when the change tracker has no changes, or
+    /// the context dispatches no events.
+    /// </para>
+    /// <para>
+    /// A <see cref="Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor"/> sees changes made by pre-save
+    /// handlers. <see cref="Microsoft.EntityFrameworkCore.DbContext.SavingChanges"/> subscribers and override code before
+    /// <c>base.SaveChanges</c> do not. To audit those changes with Audit.NET, use <c>AuditSaveChangesInterceptor</c>, not
+    /// <c>AuditDbContext</c>.
+    /// </para>
+    /// <para>
+    /// If a handler throws, EF raises <see cref="Microsoft.EntityFrameworkCore.DbContext.SavingChanges"/> but not
+    /// <see cref="Microsoft.EntityFrameworkCore.DbContext.SaveChangesFailed"/>.
+    /// </para>
+    /// </remarks>
     IDataAccessBuilder WithDomainEvents();
 
     /// <summary>
     /// Enables domain and integration events.
     /// </summary>
-    /// <returns></returns>
+    /// <inheritdoc cref="WithDomainEvents" path="/remarks"/>
     IDataAccessBuilder WithDomainAndIntegrationEvents<TIntegrationEventDispatcher>()
         where TIntegrationEventDispatcher : class, IIntegrationEventDispatcher;
 
     /// <summary>
     /// Enables domain and integration events (using default DI dispatcher).
     /// </summary>
-    /// <returns></returns>
+    /// <inheritdoc cref="WithDomainEvents" path="/remarks"/>
     IDataAccessBuilder WithDomainAndIntegrationEvents();
 }

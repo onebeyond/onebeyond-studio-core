@@ -11,6 +11,10 @@ namespace OneBeyond.Studio.DataAccess.EFCore.DependencyInjection;
 
 public static class ServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers <typeparamref name="TDbContext"/> as a scoped service. <paramref name="createDbContext"/> must
+    /// pass the options it receives to the context, or the context dispatches no domain or integration events.
+    /// </summary>
     public static IDataAccessBuilder AddDataAccess<TDbContext>(
         this IServiceCollection services,
         DataAccessOptions options,

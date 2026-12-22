@@ -32,13 +32,14 @@ public abstract class InMemoryTestsBase : TestsBase
                     .ConfigureWarnings((warnings) => warnings.Throw())
                     .UseInMemoryDatabase(databaseName)
                     .ReplaceService<IModelCacheKeyFactory, ModelCacheKeyFactory>();
+                ConfigureDbContext(dbContextOptionsBuilder);
             },
             (serviceProvider, dbContextOptions, areDomainEventsEnabled) =>
                 new DbContexts.DbContext(dbContextOptions, areDomainEventsEnabled));
 
         if (_withDomainEvents)
         {
-            infrastructureBuilder.WithDomainEvents();
+            ConfigureEvents(infrastructureBuilder);
             serviceCollection.AddDbContextRaisedDomainEventReceiver<DbContexts.DbContext>();
         }
     }
@@ -48,6 +49,13 @@ public abstract class InMemoryTestsBase : TestsBase
         ContainerBuilder containerBuilder)
     {
     }
+
+    protected virtual void ConfigureDbContext(DbContextOptionsBuilder dbContextOptionsBuilder)
+    {
+    }
+
+    protected virtual void ConfigureEvents(IDataAccessBuilder dataAccessBuilder)
+        => dataAccessBuilder.WithDomainEvents();
 
     private sealed class ModelCacheKeyFactory : IModelCacheKeyFactory
     {
