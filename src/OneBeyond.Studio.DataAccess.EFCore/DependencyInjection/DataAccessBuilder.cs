@@ -1,10 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Transactions;
-using Castle.DynamicProxy;
 using EnsureThat;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using OneBeyond.Studio.Application.SharedKernel.AmbientContexts;
 using OneBeyond.Studio.Application.SharedKernel.DomainEvents;
@@ -31,7 +28,6 @@ internal abstract class DataAccessBuilder : IDataAccessBuilder
         Services = services;
     }
 
-    protected static ProxyGenerator ProxyGenerator { get; } = new();
     protected bool AreDomainEventsEnabled { get; private set; }
     protected bool AreIntegrationEventsEnabled { get; private set; }
     protected IServiceCollection Services { get; }
@@ -93,34 +89,33 @@ internal sealed class DataAccessBuilder<TDbContext> : DataAccessBuilder
                 dbContextOptionsBuilder.UseApplicationServiceProvider(serviceProvider); // Logging won't be configured for EF if it is not used. Maybe, it deprecates the registrations commented above as well.
                 dbContextOptionsBuilder.EnableDetailedErrors(options.EnableDetailedErrors);
                 dbContextOptionsBuilder.EnableSensitiveDataLogging(options.EnableSensitiveDataLogging);
+                AddEventInterceptors(serviceProvider, dbContextOptionsBuilder);
                 configureDbContext(serviceProvider, dbContextOptionsBuilder);
                 dbContextOptionsBuilder.AddSmartEnumTypeMapping();
                 var dbContextOptions = dbContextOptionsBuilder.Options;
-                var dbContext = createDbContext(serviceProvider, dbContextOptions, AreDomainEventsEnabled);
-                if (AreDomainEventsEnabled)
-                {
-                    var preSaveDomainEventDispatcher = serviceProvider.GetRequiredService<IPreSaveDomainEventDispatcher>();
-                    var ambientContextAccessors = serviceProvider.GetServices<IAmbientContextAccessor>();
-                    var domainEventsProcessor = new DomainEventsProcessor(preSaveDomainEventDispatcher, ambientContextAccessors);
-                    var processors = new List<IInterceptor> { domainEventsProcessor };
-
-                    if (AreIntegrationEventsEnabled)
-                    {
-                        var integrationEventDispatcher = serviceProvider.GetRequiredService<IIntegrationEventDispatcher>();
-                        var integrationEventsProcessor = new IntegrationEventsProcessor(integrationEventDispatcher);
-                        processors.Add(integrationEventsProcessor);
-                    }
-
-                    dbContext = (TDbContext)ProxyGenerator.CreateClassProxyWithTarget(
-                        typeof(TDbContext),
-                        new[] { typeof(IInfrastructure<IServiceProvider>) }, // Potentially it requires intercepting all interfaces implemented by DbContext
-                        dbContext,
-                        processors.ToArray());
-                }
-
-                return dbContext;
+                return createDbContext(serviceProvider, dbContextOptions, AreDomainEventsEnabled);
             });
 
         Services.AddSingleton(typeof(IEntityTypeProjections<>), typeof(EntityTypeProjections<>));
+    }
+
+    private void AddEventInterceptors(
+        IServiceProvider serviceProvider,
+        DbContextOptionsBuilder dbContextOptionsBuilder)
+    {
+        if (AreDomainEventsEnabled)
+        {
+            dbContextOptionsBuilder.AddInterceptors(
+                new DomainEventsInterceptor(
+                    serviceProvider.GetRequiredService<IPreSaveDomainEventDispatcher>(),
+                    serviceProvider.GetServices<IAmbientContextAccessor>()));
+        }
+
+        if (AreIntegrationEventsEnabled)
+        {
+            dbContextOptionsBuilder.AddInterceptors(
+                new IntegrationEventsInterceptor(
+                    serviceProvider.GetRequiredService<IIntegrationEventDispatcher>()));
+        }
     }
 }

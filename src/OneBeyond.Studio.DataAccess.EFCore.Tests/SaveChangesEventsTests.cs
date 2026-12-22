@@ -93,6 +93,48 @@ public sealed class SaveChangesEventsTests : InMemoryTestsBase
         Assert.Equal(["Added by handler", "Renamed"], names.Order());
     }
 
+    [Theory]
+    [InlineData(SaveMethod.Sync)]
+    [InlineData(SaveMethod.Async)]
+    public async Task Changes_made_by_a_pre_save_handler_are_saved_when_automatic_detection_is_off(SaveMethod saveMethod)
+    {
+        _eventLog.OnPreSaveAsync = (handlerDbContext) =>
+        {
+            handlerDbContext.Set<Vendor>().Local.Single().UpdateName("Renamed");
+            return Task.CompletedTask;
+        };
+        var dbContext = GetDbContext();
+        var vendor = AddVendor(dbContext, "Acme");
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        vendor.RaiseDomainEvent(new VendorChanged("domain"));
+        dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        await SaveAsync(dbContext, saveMethod);
+
+        Assert.Equal("Renamed", await GetVendorNameInNewScopeAsync());
+    }
+
+    [Theory]
+    [InlineData(SaveMethod.Sync)]
+    [InlineData(SaveMethod.Async)]
+    public async Task Changes_made_by_an_integration_dispatcher_are_saved_when_automatic_detection_is_off(SaveMethod saveMethod)
+    {
+        var dbContext = GetDbContext();
+        var vendor = AddVendor(dbContext, "Acme");
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _eventLog.OnIntegrationEventAsync = () =>
+        {
+            vendor.UpdateName("Renamed");
+            return Task.CompletedTask;
+        };
+        vendor.RaiseIntegrationEvent(new VendorPublished("integration"));
+        dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        await SaveAsync(dbContext, saveMethod);
+
+        Assert.Equal("Renamed", await GetVendorNameInNewScopeAsync());
+    }
+
     [Fact]
     public async Task Interceptors_added_by_the_consumer_see_changes_made_by_pre_save_handlers()
     {
@@ -176,6 +218,95 @@ public sealed class SaveChangesEventsTests : InMemoryTestsBase
         Assert.Equal(["first", "second"], _eventLog.Dispatched);
     }
 
+    [Fact]
+    public async Task A_save_nested_in_an_integration_dispatcher_dispatches_only_domain_events()
+    {
+        var dbContext = GetDbContext();
+        var vendor = AddVendor(dbContext, "Acme");
+        vendor.RaiseIntegrationEvent(new VendorPublished("integration"));
+        _eventLog.OnIntegrationEventAsync = () =>
+        {
+            _eventLog.OnIntegrationEventAsync = null;
+            vendor.RaiseDomainEvent(new VendorChanged("nested domain"));
+            vendor.RaiseIntegrationEvent(new VendorPublished("nested integration"));
+            return dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        };
+
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["integration", "nested domain"], _eventLog.Dispatched);
+        Assert.Single(vendor.ListIntegrationEvents());
+        Assert.Equal(1, await CountInNewScopeAsync<RaisedDomainEvent>());
+    }
+
+    [Theory]
+    [InlineData(SaveMethod.Sync)]
+    [InlineData(SaveMethod.Async)]
+    public async Task A_pre_save_handler_saving_another_context_dispatches_its_domain_events(SaveMethod saveMethod)
+    {
+        using var otherScope = ServiceProvider.CreateScope();
+        var otherDbContext = GetDbContext(otherScope.ServiceProvider);
+        var dbContext = GetDbContext();
+        AddVendor(dbContext, "Acme").RaiseDomainEvent(new VendorChanged("outer"));
+        _eventLog.OnPreSaveAsync = (_) =>
+        {
+            _eventLog.OnPreSaveAsync = null;
+            AddVendor(otherDbContext, "Other").RaiseDomainEvent(new VendorChanged("other"));
+            return SaveAsync(otherDbContext, saveMethod);
+        };
+
+        await SaveAsync(dbContext, saveMethod);
+
+        Assert.Equal(["outer", "other"], _eventLog.Dispatched);
+        Assert.Equal(2, await CountInNewScopeAsync<Vendor>());
+        Assert.Equal(2, await CountInNewScopeAsync<RaisedDomainEvent>());
+    }
+
+    [Theory]
+    [InlineData(SaveMethod.Sync)]
+    [InlineData(SaveMethod.Async)]
+    public async Task An_integration_dispatcher_saving_another_context_dispatches_its_integration_events(SaveMethod saveMethod)
+    {
+        using var otherScope = ServiceProvider.CreateScope();
+        var otherDbContext = GetDbContext(otherScope.ServiceProvider);
+        var dbContext = GetDbContext();
+        AddVendor(dbContext, "Acme").RaiseIntegrationEvent(new VendorPublished("outer"));
+        _eventLog.OnIntegrationEventAsync = () =>
+        {
+            _eventLog.OnIntegrationEventAsync = null;
+            AddVendor(otherDbContext, "Other").RaiseIntegrationEvent(new VendorPublished("other"));
+            return SaveAsync(otherDbContext, saveMethod);
+        };
+
+        await SaveAsync(dbContext, saveMethod);
+
+        Assert.Equal(["outer", "other"], _eventLog.Dispatched);
+        Assert.Equal(2, await CountInNewScopeAsync<Vendor>());
+    }
+
+    [Fact]
+    public async Task SavingChanges_subscribers_do_not_see_changes_made_by_pre_save_handlers()
+    {
+        _eventLog.OnPreSaveAsync = (handlerDbContext) =>
+        {
+            AddVendor(handlerDbContext, "Added by handler");
+            return Task.CompletedTask;
+        };
+        var dbContext = GetDbContext();
+        AddVendor(dbContext, "Acme").RaiseDomainEvent(new VendorChanged("domain"));
+        var vendorCount = 0;
+        dbContext.SavingChanges += (_, _) => vendorCount = dbContext.Set<Vendor>().Local.Count;
+
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, vendorCount);
+        Assert.Equal(2, await CountInNewScopeAsync<Vendor>());
+    }
+
+    [Fact]
+    public void The_registered_context_is_not_a_proxy()
+        => Assert.Equal(typeof(DbContexts.DbContext), GetDbContext().GetType());
+
     private DbContexts.DbContext GetDbContext()
         => GetDbContext(ServiceProvider);
 
@@ -191,6 +322,14 @@ public sealed class SaveChangesEventsTests : InMemoryTestsBase
         using var serviceScope = ServiceProvider.CreateScope();
         return await GetDbContext(serviceScope.ServiceProvider).Set<TEntity>()
             .CountAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<string> GetVendorNameInNewScopeAsync()
+    {
+        using var serviceScope = ServiceProvider.CreateScope();
+        return await GetDbContext(serviceScope.ServiceProvider).Set<Vendor>()
+            .Select((vendor) => vendor.Name)
+            .SingleAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task SaveAsync(DbContext dbContext, SaveMethod saveMethod)
@@ -220,6 +359,7 @@ public sealed class SaveChangesEventsTests : InMemoryTestsBase
     {
         public List<string> Dispatched { get; } = [];
         public Func<DbContext, Task>? OnPreSaveAsync { get; set; }
+        public Func<Task>? OnIntegrationEventAsync { get; set; }
     }
 
     private sealed class VendorChanged(string name) : DomainEvent(DateTimeOffset.UtcNow)
@@ -247,7 +387,7 @@ public sealed class SaveChangesEventsTests : InMemoryTestsBase
         public Task DispatchAsync(IntegrationEvent integrationEvent, CancellationToken cancellationToken)
         {
             eventLog.Dispatched.Add(((VendorPublished)integrationEvent).Name);
-            return Task.CompletedTask;
+            return eventLog.OnIntegrationEventAsync?.Invoke() ?? Task.CompletedTask;
         }
     }
 
