@@ -16,7 +16,6 @@
   <ItemGroup>
     <PackageReference Include="Ardalis.SmartEnum" />
     <PackageReference Include="Autofac" />
-    <PackageReference Include="Castle.Core" />
     <PackageReference Include="Ensure.That" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Newtonsoft.Json" />
